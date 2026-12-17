@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tilal Al Ghaf 3D · BARNES</title>
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<style>
+html,body,#map{margin:0;width:100%;height:100%;overflow:hidden;background:#0d0d0d;font-family:Jost,system-ui,sans-serif}
+.cesium-viewer-bottom{display:block!important}
+.cesium-widget-credits{font-size:10px}
+.card{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:max(14px,env(safe-area-inset-left,0px));background:rgba(18,18,18,.82);color:#f3efe8;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:16px 18px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);width:min(300px,calc(100vw - 28px));box-sizing:border-box}
+.brand{font-family:"Bodoni Moda",Georgia,serif;letter-spacing:.2em;font-size:15px}
+.brand small{display:block;font:500 9px Jost,sans-serif;letter-spacing:.22em;color:#b8ad9b;margin-top:3px}
+h1{font:500 22px "Bodoni Moda",Georgia,serif;margin:12px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:500 12px Jost,sans-serif;color:#f3efe8;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:8px 12px;cursor:pointer;min-height:34px}
+.chips button:hover,.chips button.on{background:#c9a24f;border-color:#c9a24f;color:#111}
+.chips button:focus-visible{outline:2px solid #c9a24f;outline-offset:2px}
+.foot{margin-top:12px;font-size:12px;color:#b8ad9b}
+#coord{position:fixed;bottom:calc(40px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:rgba(18,18,18,.85);color:#f3efe8;font:500 13px Jost,sans-serif;padding:8px 14px;border-radius:999px;display:none;white-space:nowrap}
+#status{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#f3efe8;font:15px/1.5 Jost,sans-serif;text-align:center;padding:24px;background:#0d0d0d;transition:opacity .6s}
+#status.gone{opacity:0;pointer-events:none}
+#status b{display:block;font:500 20px "Bodoni Moda",Georgia,serif;margin-bottom:8px;letter-spacing:.04em}
+#status .err{color:#e8b4a8;max-width:440px}
+@media (prefers-reduced-motion:reduce){#status{transition:none}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="card">
+  <div class="brand">BARNES<small>DUBAI · TILAL AL GHAF</small></div>
+  <h1>Tilal Al Ghaf in 3D</h1>
+  <div class="chips" id="chips"></div>
+  <div class="foot">Karol Bednarski · +971 58 523 7727</div>
+</div>
+<div id="coord"></div>
+<div id="status"><div><b>Tilal Al Ghaf</b>Loading the 3D city…</div></div>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js"></script>
+<script>
+// ---- Keys ----------------------------------------------------------------
+// For pages sent to owners: a Google Map Tiles API key, restricted in Google Cloud
+// to this website's address. For building/testing only: a free Cesium ion token
+// (Google 3D tiles through ion are non-commercial use only).
+// Either can also be passed in the link: ?key=GOOGLE_KEY or ?ion=ION_TOKEN
+const q = new URLSearchParams(location.search);
+const GOOGLE_KEY = q.get('key') || 'PASTE_YOUR_GOOGLE_KEY_HERE';
+const ION_TOKEN  = q.get('ion') || '';
+const SHOW_PINS  = q.has('pin');          // ?pin : double-tap a roof to copy its coordinates
+const hasGoogle  = GOOGLE_KEY && !GOOGLE_KEY.startsWith('PASTE_');
+
+// Places: [label, lon, lat, view distance m, heading deg, pitch deg]
+// Lagoon and Harmony 2 are checked; the rest are first estimates, adjust after a look.
+const PLACES = [
+  ['Whole community', 55.2245, 25.0235, 3200, 20,  -35],
+  ['The Lagoon',      55.2210, 25.0234, 1300, 0,   -30],
+  ['Harmony',         55.2210, 25.0180, 900,  0,   -32],
+  ['Alaya',           55.2270, 25.0270, 900,  200, -32],
+  ['Elysian',         55.2160, 25.0270, 900,  150, -32],
+];
+
+const statusEl = document.getElementById('status');
+function showStatus(title, msg, isErr){
+  statusEl.classList.remove('gone');
+  statusEl.innerHTML = '';
+  const box = document.createElement('div');
+  const b = document.createElement('b'); b.textContent = title; box.appendChild(b);
+  const p = document.createElement('div'); p.textContent = msg; if (isErr) p.className = 'err'; box.appendChild(p);
+  statusEl.appendChild(box);
+}
+function hideStatus(){ statusEl.classList.add('gone'); }
+
+const phone = matchMedia('(max-width: 700px), (pointer: coarse)').matches;
+
+let viewer, tiles;
+function boot(){
+  if (typeof Cesium === 'undefined') { showStatus('Could not load the map', 'The 3D viewer did not load. Check your connection and reload the page.', true); return; }
+  if (!hasGoogle && !ION_TOKEN) { showStatus('Map key missing', 'Add your Google Map Tiles API key to this page (GOOGLE_KEY), or open it with ?key=YOUR_KEY', true); return; }
+
+  if (ION_TOKEN) Cesium.Ion.defaultAccessToken = ION_TOKEN;
+  if (hasGoogle) Cesium.GoogleMaps.defaultApiKey = GOOGLE_KEY;
+
+  viewer = new Cesium.Viewer('map', {
+    baseLayer: false, globe: false,
+    timeline: false, animation: false, baseLayerPicker: false, geocoder: false, homeButton: false,
+    sceneModePicker: false, navigationHelpButton: false, fullscreenButton: false, infoBox: false,
+    selectionIndicator: false, requestRenderMode: true, maximumRenderTimeChange: Infinity
+  });
+  const scene = viewer.scene;
+  scene.skyAtmosphere.show = true;
+  scene.postProcessStages.fxaa.enabled = true;
+  const ctl = scene.screenSpaceCameraController;
+  ctl.minimumZoomDistance = 40;      // metres: stop people diving into roofs
+  ctl.maximumZoomDistance = 9000;    // stay within the area worth looking at
+
+  (async () => {
+    try {
+      // With a Google key: straight from Google. Without one: Google's tiles via Cesium ion.
+      tiles = await Cesium.createGooglePhotorealistic3DTileset(hasGoogle ? GOOGLE_KEY : undefined, {
+        showCreditsOnScreen: true,
+        maximumScreenSpaceError: phone ? 16 : 8
+      });
+      scene.primitives.add(tiles);
+      tiles.initialTilesLoaded.addEventListener(hideStatus);
+      setTimeout(hideStatus, 12000);   // never leave the cover up for ever
+      go(PLACES[0], 0);
+    } catch (e) {
+      const m = String(e && (e.message || e));
+      const refused = /Status Code: 40[013]|forbidden|API key|PERMISSION|not authorized|not valid/i.test(m);
+      showStatus('Could not load the 3D tiles',
+        refused ? 'The map key was refused. Check it is enabled for the Map Tiles API and allowed for this website.'
+                : 'Google 3D tiles did not load (' + m.slice(0, 120) + '). Please reload.', true);
+    }
+  })();
+
+  // ---- Place buttons ----
+  const chips = document.getElementById('chips');
+  PLACES.forEach((p) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = p[0];
+    b.onclick = () => { [...chips.children].forEach(c => c.classList.remove('on')); b.classList.add('on'); go(p); };
+    chips.appendChild(b);
+  });
+
+  // ---- Slow orbit after 8 s without touching ----
+  let lastTouch = Date.now(), flying = false, centre = null;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(ev =>
+    viewer.canvas.addEventListener(ev, () => { lastTouch = Date.now(); centre = null; }, { passive: true }));
+  function go(p, dur = 2.5){
+    const [, lon, lat, range, h, pitch] = p;
+    flying = true; centre = null; lastTouch = Date.now();
+    viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(Cesium.Cartesian3.fromDegrees(lon, lat, 20), 1), {
+      offset: new Cesium.HeadingPitchRange(Cesium.Math.toRadians(h), Cesium.Math.toRadians(pitch), range),
+      duration: dur,
+      complete: () => { flying = false; lastTouch = Date.now(); },
+      cancel:   () => { flying = false; }
+    });
+  }
+  window.go = go;
+  setInterval(() => {
+    if (reduce || flying || document.hidden || !tiles || Date.now() - lastTouch < 8000) return;
+    if (!centre) {
+      // find the point at the middle of the screen once, then circle around it
+      const c = scene.pickPosition(new Cesium.Cartesian2(viewer.canvas.clientWidth / 2, viewer.canvas.clientHeight / 2));
+      if (!c) return;
+      centre = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(c, new Cesium.Cartesian3());
+    }
+    viewer.camera.rotate(centre, Cesium.Math.toRadians(0.08));
+    scene.requestRender();
+  }, 33);
+
+  // ---- ?pin : double-tap a roof to copy its coordinates (used to place villa pins) ----
+  if (SHOW_PINS) {
+    const h = new Cesium.ScreenSpaceEventHandler(viewer.canvas);
+    h.setInputAction(e => {
+      const c = scene.pickPosition(e.position); if (!c) return;
+      const g = Cesium.Cartographic.fromCartesian(c);
+      const s = Cesium.Math.toDegrees(g.latitude).toFixed(6) + ', ' + Cesium.Math.toDegrees(g.longitude).toFixed(6);
+      const el = document.getElementById('coord'); el.textContent = 'Pin: ' + s; el.style.display = 'block';
+      try { navigator.clipboard.writeText(s).catch(() => {}); } catch (_) {}
+    }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+  }
+}
+boot();
+</script>
+</body>
+</html>
