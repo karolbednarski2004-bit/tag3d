@@ -24,6 +24,22 @@ h1{font:500 22px "Bodoni Moda",Georgia,serif;margin:12px 0 10px}
 #status.gone{opacity:0;pointer-events:none}
 #status b{display:block;font:500 20px "Bodoni Moda",Georgia,serif;margin-bottom:8px;letter-spacing:.04em}
 #status .err{color:#e8b4a8;max-width:440px}
+.sheet{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));width:min(420px,calc(100vw - 28px));box-sizing:border-box;background:rgba(18,18,18,.9);color:#f3efe8;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px 18px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:none;max-height:58vh;overflow:auto}
+.sheet .kick{font:500 10px Jost,sans-serif;letter-spacing:.22em;color:#c9a24f;text-transform:uppercase}
+.sheet h2{font:500 24px "Bodoni Moda",Georgia,serif;margin:4px 0 10px}
+.sheet dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:14px}
+.sheet dt{color:#b8ad9b}.sheet dd{margin:0;text-align:right}
+.sheet .comps{margin-top:12px;border-top:1px solid rgba(255,255,255,.12);padding-top:10px;font-size:13px;color:#d8d1c4}
+.sheet .comps div{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.sheet .note{font-size:12px;color:#b8ad9b;margin-top:10px}
+.sheet a.wa{display:block;text-align:center;margin-top:12px;background:#c9a24f;color:#111;text-decoration:none;font:500 14px Jost,sans-serif;padding:11px;border-radius:999px}
+.sheet button,.calib button,.calib select{font:500 13px Jost,sans-serif;color:#f3efe8;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:8px 12px;cursor:pointer;min-height:34px}
+.calib{position:fixed;right:max(14px,env(safe-area-inset-right,0px));top:calc(14px + env(safe-area-inset-top,0px));width:min(320px,calc(100vw - 28px));box-sizing:border-box;background:rgba(18,18,18,.9);color:#f3efe8;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 16px;font-size:13px;display:none}
+.calib h3{font:500 16px "Bodoni Moda",Georgia,serif;margin:0 0 6px}
+.calib .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.calib ol{margin:8px 0 0;padding-left:18px}
+.calib .bad{color:#e8b4a8}
+@media (max-width:700px){.calib{top:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px));right:14px}}
 @media (prefers-reduced-motion:reduce){#status{transition:none}}
 </style>
 </head>
@@ -36,8 +52,11 @@ h1{font:500 22px "Bodoni Moda",Georgia,serif;margin:12px 0 10px}
   <div class="foot">Karol Bednarski · +971 58 523 7727</div>
 </div>
 <div id="coord"></div>
+<div class="sheet" id="sheet" aria-live="polite"></div>
+<div class="calib" id="calib"></div>
 <div id="status"><div><b>Tilal Al Ghaf</b>Loading the 3D city…</div></div>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js"></script>
+<script src="js/villas.js"></script>
 <script>
 // ---- Keys ----------------------------------------------------------------
 // For pages sent to owners: a Google Map Tiles API key, restricted in Google Cloud
@@ -94,6 +113,7 @@ function boot(){
   ctl.minimumZoomDistance = 40;      // metres: stop people diving into roofs
   ctl.maximumZoomDistance = 9000;    // stay within the area worth looking at
 
+  let startView = PLACES[0];          // owner and calibration pages replace this
   (async () => {
     try {
       // With a Google key: straight from Google. Without one: Google's tiles via Cesium ion.
@@ -104,7 +124,7 @@ function boot(){
       scene.primitives.add(tiles);
       tiles.initialTilesLoaded.addEventListener(hideStatus);
       setTimeout(hideStatus, 12000);   // never leave the cover up for ever
-      go(PLACES[0], 0);
+      go(startView, 0);
     } catch (e) {
       const m = String(e && (e.message || e));
       const refused = /Status Code: 40[013]|forbidden|API key|PERMISSION|not authorized|not valid/i.test(m);
@@ -160,6 +180,127 @@ function boot(){
       const el = document.getElementById('coord'); el.textContent = 'Pin: ' + s; el.style.display = 'block';
       try { navigator.clipboard.writeText(s).catch(() => {}); } catch (_) {}
     }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+  }
+
+  // ---- Phase 2: villas ---------------------------------------------------------------
+  // ?villa=H1-045  owner page: fly to the villa, gold highlight, rent card
+  // ?calibrate=h1  place villas: double-tap 3+ known roofs, then copy the calibration
+  const VILLA = q.get('villa'), CALIB = (q.get('calibrate') || '').toLowerCase();
+  if (VILLA || CALIB) loadVillas();
+
+  async function getJSON(url, fallback){ try { const r = await fetch(url, { cache: 'no-cache' }); return r.ok ? await r.json() : fallback; } catch (_) { return fallback; } }
+  async function loadVillas(){
+    const [pins, rents, calib] = await Promise.all([
+      getJSON('data/masterplan_villa_pins.json', {}), getJSON('data/h1_villas_rents.json', []), getJSON('data/calibration.json', {})]);
+    const points = c => (calib[c] || []).filter(p => pins[c] && pins[c][p.k]).map(p => ({ k: p.k, x: pins[c][p.k][0], y: pins[c][p.k][1], lon: p.lon, lat: p.lat }));
+    if (CALIB) return calibrate(CALIB, pins, points(CALIB));
+    showVilla(Villas.parseVillaId(VILLA), pins, rents, points);
+  }
+
+  const gold = Cesium.Color.fromCssColorString('#c9a24f');
+  const villaEntities = [];
+  function clearVillaEntities(){ villaEntities.splice(0).forEach(e => viewer.entities.remove(e)); }
+  function drawVilla(T, x, y, a, label, highlight){
+    const c = Villas.apply(T, x, y);
+    if (highlight) villaEntities.push(viewer.entities.add({ polygon: {
+      hierarchy: Cesium.Cartesian3.fromDegreesArray(Villas.footprint(T, x, y, a).flat()),
+      material: gold.withAlpha(0.55), classificationType: Cesium.ClassificationType.CESIUM_3D_TILE } }));
+    villaEntities.push(viewer.entities.add({
+      position: Cesium.Cartesian3.fromDegrees(c.lon, c.lat),
+      point: { pixelSize: highlight ? 14 : 7, color: highlight ? gold : Cesium.Color.WHITE.withAlpha(0.9), outlineColor: Cesium.Color.BLACK, outlineWidth: 1,
+               heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+      label: { text: label, font: (highlight ? '600 15px' : '500 11px') + ' Jost, sans-serif', fillColor: Cesium.Color.WHITE,
+               outlineColor: Cesium.Color.BLACK, outlineWidth: 3, style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+               pixelOffset: new Cesium.Cartesian2(0, highlight ? -22 : -14), heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+               disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: highlight ? undefined : new Cesium.DistanceDisplayCondition(0, 1200) }
+    }));
+    scene.requestRender();
+    return c;
+  }
+
+  const sheet = document.getElementById('sheet');
+  const aed = n => 'AED ' + Math.round(n).toLocaleString('en-US');
+  function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function row(dl, k, v){ dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v)); }
+
+  function showVilla(id, pins, rents, points){
+    sheet.innerHTML = ''; sheet.style.display = 'block';
+    if (!id || !pins[id.c] || !pins[id.c][id.k]) {
+      sheet.appendChild(el('div', 'kick', 'Tilal Al Ghaf'));
+      sheet.appendChild(el('h2', null, 'Villa not found'));
+      sheet.appendChild(el('div', 'note', 'Check the villa number in the link, for example ?villa=H1-045.'));
+      return;
+    }
+    const name = Villas.COMMUNITIES[id.c], lab = Villas.villaLabel(id.k), [x, y] = pins[id.c][id.k];
+    sheet.appendChild(el('div', 'kick', 'Villa ' + lab + ' · ' + name));
+    sheet.appendChild(el('h2', null, 'Your villa'));
+    const dl = el('dl'); sheet.appendChild(dl);
+    const info = id.c === 'h1' ? Villas.comparables(rents, id.k) : null;
+    if (info) {
+      row(dl, 'Bedrooms', String(info.beds));
+      row(dl, 'Latest registered rent', info.own ? aed(info.own.rent) + ' a year (' + info.own.date + ')' : 'None on record');
+      if (info.sameSize.count) row(dl, info.beds + '-bed villas in ' + name, 'median ' + aed(info.sameSize.median));
+      if (info.nearest.length) {
+        const box = el('div', 'comps'); box.appendChild(el('div', null, 'Nearest ' + info.beds + '-bed villas, latest registered rent'));
+        info.nearest.forEach(v => { const r = el('div'); r.appendChild(el('span', null, 'Villa ' + Villas.villaLabel(v.k))); r.appendChild(el('span', null, aed(v.rent) + (v.date ? ' · ' + v.date : ''))); box.appendChild(r); });
+        sheet.appendChild(box);
+      }
+      sheet.appendChild(el('div', 'note', 'Rents are DLD-registered contracts, so they show what tenants actually signed.'));
+    }
+    const wa = el('a', 'wa', 'Talk to Karol about villa ' + lab);
+    wa.href = 'https://wa.me/971585237727?text=' + encodeURIComponent('Hi Karol, I own villa ' + lab + ' in ' + name + ', Tilal Al Ghaf. I saw the 3D map and would like to talk about renting it out.');
+    wa.target = '_blank'; wa.rel = 'noopener'; sheet.appendChild(wa);
+
+    const pts = points(id.c), T = Villas.fitAffine(pts);
+    if (!T) { sheet.appendChild(el('div', 'note', 'The exact villa position is being finalised; showing the community for now.')); startView = PLACES[2]; go(startView); return; }
+    const a = (rents.find(v => v.k === id.k) || {}).a || 0;
+    const c = drawVilla(T, x, y, a, 'Villa ' + lab, true);
+    startView = ['', c.lon, c.lat, 170, 25, -38]; go(startView, 3);
+  }
+
+  function calibrate(c, pins, pts){
+    const panel = document.getElementById('calib');
+    if (!pins[c]) { panel.style.display = 'block'; panel.textContent = 'Unknown community "' + c + '". Use h1, h2 or h3.'; return; }
+    const keys = Object.keys(pins[c]).sort();
+    let points = pts.slice();
+    const render = () => {
+      panel.innerHTML = ''; panel.style.display = 'block';
+      panel.appendChild(el('h3', null, 'Place ' + Villas.COMMUNITIES[c] + ' villas'));
+      panel.appendChild(el('div', null, 'Pick a villa you know, then double-tap the centre of its roof. Do 3 or more, spread far apart (corners work best).'));
+      const r1 = el('div', 'row'), sel = el('select'); sel.id = 'calibVilla'; sel.setAttribute('aria-label', 'Villa');
+      keys.forEach(k => { const o = el('option', null, 'Villa ' + Villas.villaLabel(k)); o.value = k; sel.appendChild(o); });
+      sel.value = render.sel || keys[0]; sel.onchange = () => { render.sel = sel.value; };
+      r1.appendChild(sel); panel.appendChild(r1);
+      const T = Villas.fitAffine(points);
+      const ol = el('ol');
+      const res = T ? Villas.residuals(T, points) : [];
+      points.forEach((p, i) => { const li = el('li', null, 'Villa ' + Villas.villaLabel(p.k) + (res[i] ? ' · off by ' + res[i].metres.toFixed(1) + ' m' : ''));
+        if (res[i] && res[i].metres > 6) li.className = 'bad'; ol.appendChild(li); });
+      if (points.length) panel.appendChild(ol);
+      const r2 = el('div', 'row');
+      const undo = el('button', null, 'Undo last'); undo.type = 'button'; undo.onclick = () => { points.pop(); redraw(); };
+      const copy = el('button', null, 'Copy calibration'); copy.type = 'button';
+      copy.onclick = () => { const out = JSON.stringify({ [c]: points.map(p => ({ k: p.k, lon: +p.lon.toFixed(7), lat: +p.lat.toFixed(7) })) });
+        try { navigator.clipboard.writeText(out).then(() => { copy.textContent = 'Copied'; }, () => prompt('Copy this', out)); } catch (_) { prompt('Copy this', out); } };
+      r2.appendChild(undo); r2.appendChild(copy); panel.appendChild(r2);
+      panel.appendChild(el('div', 'note', T ? 'All villas are shown as white dots. If they sit on the right roofs, copy the calibration and send it over.' : 'Villas appear once 3 are placed.'));
+    };
+    const redraw = () => {
+      clearVillaEntities();
+      const T = Villas.fitAffine(points);
+      if (T) keys.forEach(k => drawVilla(T, pins[c][k][0], pins[c][k][1], 0, Villas.villaLabel(k), false));
+      render();
+    };
+    const h = new Cesium.ScreenSpaceEventHandler(viewer.canvas);
+    h.setInputAction(e => {
+      const pos = scene.pickPosition(e.position); if (!pos) return;
+      const g = Cesium.Cartographic.fromCartesian(pos), k = document.getElementById('calibVilla').value;
+      points = points.filter(p => p.k !== k);
+      points.push({ k, x: pins[c][k][0], y: pins[c][k][1], lon: Cesium.Math.toDegrees(g.longitude), lat: Cesium.Math.toDegrees(g.latitude) });
+      redraw();
+    }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+    redraw();
+    startView = c === 'h1' ? ['', 55.2330, 25.0255, 1100, 35, -50] : PLACES[2]; go(startView);
   }
 }
 boot();
