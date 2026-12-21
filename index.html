@@ -25,6 +25,8 @@ h1{font:500 22px "Bodoni Moda",Georgia,serif;margin:12px 0 10px}
 #status b{display:block;font:500 20px "Bodoni Moda",Georgia,serif;margin-bottom:8px;letter-spacing:.04em}
 #status .err{color:#e8b4a8;max-width:440px}
 .sheet{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));width:min(420px,calc(100vw - 28px));box-sizing:border-box;background:rgba(18,18,18,.9);color:#f3efe8;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px 18px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:none;max-height:58vh;overflow:auto}
+.sheet .min{position:absolute;top:10px;right:10px;min-height:30px;padding:4px 12px}
+.sheet.small{max-height:none;overflow:hidden}.sheet.small>:not(.kick):not(h2):not(.min):not(a.wa){display:none}.sheet.small h2{margin-bottom:0}
 .sheet .kick{font:500 10px Jost,sans-serif;letter-spacing:.22em;color:#c9a24f;text-transform:uppercase}
 .sheet h2{font:500 24px "Bodoni Moda",Georgia,serif;margin:4px 0 10px}
 .sheet dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:14px}
@@ -39,6 +41,7 @@ h1{font:500 22px "Bodoni Moda",Georgia,serif;margin:12px 0 10px}
 .calib .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .calib ol{margin:8px 0 0;padding-left:18px}
 .calib .bad{color:#e8b4a8}
+@media (max-width:700px){.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -18px;padding:0 18px 2px;-webkit-overflow-scrolling:touch}.chips::-webkit-scrollbar{display:none}.chips button{flex:0 0 auto}}
 @media (max-width:700px){.calib{top:auto;bottom:calc(14px + env(safe-area-inset-bottom,0px));right:14px}}
 @media (prefers-reduced-motion:reduce){#status{transition:none}}
 </style>
@@ -70,14 +73,20 @@ const SHOW_PINS  = q.has('pin');          // ?pin : double-tap a roof to copy it
 const hasGoogle  = GOOGLE_KEY && !GOOGLE_KEY.startsWith('PASTE_');
 
 // Places: [label, lon, lat, view distance m, heading deg, pitch deg]
-// Lagoon and Harmony 2 are checked; the rest are first estimates, adjust after a look.
+// Positions from Google Maps listings (checked 21 Dec 2026); lagoon centre between Alaya Beach and Lanai Island.
 const PLACES = [
   ['Whole community', 55.2245, 25.0235, 3200, 20,  -35],
-  ['The Lagoon',      55.2210, 25.0234, 1300, 0,   -30],
-  ['Harmony',         55.2210, 25.0180, 900,  0,   -32],
-  ['Alaya',           55.2270, 25.0270, 900,  200, -32],
-  ['Elysian',         55.2160, 25.0270, 900,  150, -32],
+  ['The Lagoon',      55.2235, 25.0240, 1300, 0,   -30],
+  ['Lanai Island',    55.2265, 25.0243, 700,  330, -35],
+  ['Elysian',         55.2245, 25.0221, 800,  10,  -35],
+  ['Alaya',           55.2153, 25.0229, 900,  60,  -35],
+  ['Aura Gardens',    55.2254, 25.0280, 800,  200, -35],
+  ['Serenity',        55.2161, 25.0198, 800,  30,  -35],
+  ['Harmony 1',       55.2306, 25.0229, 850,  60,  -38],
+  ['Harmony 2',       55.2232, 25.0188, 850,  160, -38],
 ];
+const COMMUNITY_PLACE = { h1: 'Harmony 1', h2: 'Harmony 2' };   // where an owner page flies before calibration
+const placeFor = c => PLACES.find(p => p[0] === COMMUNITY_PLACE[c]) || PLACES[0];
 
 const statusEl = document.getElementById('status');
 function showStatus(title, msg, isErr){
@@ -157,7 +166,7 @@ function boot(){
       cancel:   () => { flying = false; }
     });
   }
-  window.go = go;
+  window.go = go; window.__viewer = viewer;   // for tests and the browser console
   setInterval(() => {
     if (reduce || flying || document.hidden || !tiles || Date.now() - lastTouch < 8000) return;
     if (!centre) {
@@ -234,6 +243,9 @@ function boot(){
     const name = Villas.COMMUNITIES[id.c], lab = Villas.villaLabel(id.k), [x, y] = pins[id.c][id.k];
     sheet.appendChild(el('div', 'kick', 'Villa ' + lab + ' · ' + name));
     sheet.appendChild(el('h2', null, 'Your villa'));
+    const mini = el('button', 'min', 'Hide'); mini.type = 'button'; mini.setAttribute('aria-expanded', 'true');
+    mini.onclick = () => { const s = sheet.classList.toggle('small'); mini.textContent = s ? 'Show' : 'Hide'; mini.setAttribute('aria-expanded', String(!s)); };
+    sheet.appendChild(mini);
     const dl = el('dl'); sheet.appendChild(dl);
     const info = id.c === 'h1' ? Villas.comparables(rents, id.k) : null;
     if (info) {
@@ -252,7 +264,7 @@ function boot(){
     wa.target = '_blank'; wa.rel = 'noopener'; sheet.appendChild(wa);
 
     const pts = points(id.c), T = Villas.fitAffine(pts);
-    if (!T) { sheet.appendChild(el('div', 'note', 'The exact villa position is being finalised; showing the community for now.')); startView = PLACES[2]; go(startView); return; }
+    if (!T) { sheet.appendChild(el('div', 'note', 'The exact villa position is being finalised; showing the community for now.')); startView = placeFor(id.c); go(startView); return; }
     const a = (rents.find(v => v.k === id.k) || {}).a || 0;
     const c = drawVilla(T, x, y, a, 'Villa ' + lab, true);
     startView = ['', c.lon, c.lat, 170, 25, -38]; go(startView, 3);
@@ -300,7 +312,7 @@ function boot(){
       redraw();
     }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
     redraw();
-    startView = c === 'h1' ? ['', 55.2330, 25.0255, 1100, 35, -50] : PLACES[2]; go(startView);
+    const pl = placeFor(c); startView = ['', pl[1], pl[2], 1000, pl[4], -55]; go(startView);
   }
 }
 boot();
