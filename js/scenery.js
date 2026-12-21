@@ -71,7 +71,7 @@
       data.green.forEach((g, i) => { const level = (data.greenLevels || [])[i]; if (level != null) made.push(scene.primitives.add(lawn(g, level))); });
 
     }
-    if (data.islands) {
+    if (data.islands && data.islandLevels) {
       // island gardens: white sand beach ring, lawn inside
       made.push(scene.primitives.add(drape(data.islands.map(g => hierarchy(g)), Cesium.Color.fromCssColorString('#d8c8a4'))));
       data.islands.forEach((g, i) => {

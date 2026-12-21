@@ -31,7 +31,8 @@ highlights it in gold and shows their numbers (current rent, comparables).
 - Scenery (21 Dec 2026, `js/scenery.js` + `data/scenery.json`, `?noscenery` turns it off): makes TAG look finished.
   Lagoon water (outline traced from a straight-down capture of the tiles, 6.7 ha ~ the real 7 ha lagoon): draped
   teal classification + flat animated Water surface at 1.8 m (ellipsoid). Two islands (Lanai) = sand beach ring +
-  lawn. West construction site (Alaya, ~16 ha) = lawn at -3 m over draped green. Lawn is a custom noise shader
+  lawn; west construction site lawn. GREEN REMOVED 21 Dec at Karol's request (he disliked it): data has no
+  green/greenLevels/islandLevels now, so only water draws. Code for lawn kept; lawn is a custom noise shader
   (Cesium 1.120 has no czm_snoise / Grass material). Levels sit at ~90th percentile of sampled ground heights.
   Water ripples need redraws: 20 fps desktop / 10 fps phone while visible, off for reduced motion.
   Sky: clock fixed at 17:15 Dubai, camera pitches -20 to -24 so the villas read as 3D.
