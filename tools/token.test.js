@@ -1,0 +1,21 @@
+// Token paste box test. Run: node tools/token.test.js <project dir> <local Cesium Build/Cesium dir> (needs proxy ion token)
+const {chromium}=require('playwright');const http=require('http');const fs=require('fs');const path=require('path');
+const ROOT=process.argv[2],CES=process.argv[3];const mime={'.html':'text/html','.js':'application/javascript','.json':'application/json','.css':'text/css','.wasm':'application/wasm'};
+const srv=http.createServer((q,s)=>{const u=decodeURIComponent(q.url.split('?')[0]);const f=path.join(ROOT,u==='/'?'index.html':u);fs.readFile(f,(e,d)=>{if(e){s.statusCode=404;return s.end()}s.setHeader('content-type',mime[path.extname(f)]||'application/octet-stream');s.end(d)})}).listen(8930);
+let fail=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fail++};
+(async()=>{const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'],proxy:{server:process.env.HTTPS_PROXY,bypass:'localhost'}});
+const ctx=await b.newContext({viewport:{width:390,height:844},ignoreHTTPSErrors:true});const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(String(e)));
+await p.route('https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/**',rt=>{const rel=new URL(rt.request().url()).pathname.replace('/npm/cesium@1.120.0/Build/Cesium/','');fs.readFile(path.join(CES,rel),(e,d)=>e?rt.fulfill({status:404}):rt.fulfill({status:200,body:d,contentType:mime[path.extname(rel)]||'application/octet-stream'}))});
+let tokSeen='';await p.route('https://api.cesium.com/**',rt=>{const u=new URL(rt.request().url());tokSeen=u.searchParams.get('access_token')||tokSeen;if(tokSeen==='bad-token')return rt.fulfill({status:401,body:'{"code":"InvalidCredentials","message":"Invalid access token"}',contentType:'application/json'});u.searchParams.delete('access_token');rt.continue({url:u.toString()})});
+await p.route('https://assets.ion.cesium.com/**',rt=>rt.fulfill({status:200,body:''}));
+await p.goto('http://localhost:8930/?villa=H1-045');await p.waitForTimeout(3000);
+ok(await p.locator('#status .tok input').isVisible(),'no token: paste box shown');await p.screenshot({path:'../shots/tok-box.png'});
+await p.fill('#status .tok input','bad-token');await p.click('#status .tok button');await p.waitForTimeout(8000);
+ok(tokSeen==='bad-token','pasted token is used');ok(/did not work/.test(await p.textContent('#status')),'bad token: asks again');
+ok(new URL(p.url()).searchParams.get('villa')==='H1-045','villa kept in link');
+await p.fill('#status .tok input','proxy-injected');await p.click('#status .tok button');
+await p.waitForFunction(()=>document.getElementById('status').classList.contains('gone'),null,{timeout:120000}).catch(()=>{});
+ok(await p.evaluate(()=>document.getElementById('status').classList.contains('gone')),'good token: map opens');
+await p.goto('http://localhost:8930/');await p.waitForFunction(()=>document.getElementById('status').classList.contains('gone'),null,{timeout:120000}).catch(()=>{});
+ok(await p.evaluate(()=>document.getElementById('status').classList.contains('gone')),'next visit: opens without asking');
+ok(errs.length===0,'no errors '+errs.join('|'));await b.close();srv.close();process.exit(fail?1:0)})();

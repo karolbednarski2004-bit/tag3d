@@ -9,7 +9,7 @@ highlights it in gold and shows their numbers (current rent, comparables).
 
 ## What exists
 - `index.html` – CesiumJS 1.120 + Google Photorealistic 3D Tiles via `Cesium.createGooglePhotorealistic3DTileset`.
-  Key: paste into GOOGLE_KEY or open with `?key=`; for building only, `?ion=CESIUM_ION_TOKEN` (no Google key needed).
+  Key: paste into GOOGLE_KEY or open with `?key=`; for building only, `?ion=CESIUM_ION_TOKEN` (no Google key needed). With no key the page shows a box to paste an ion token, remembered in that browser (localStorage tag3d_ion); a refused token is cleared and asked again (tools/token.test.js).
   Fly-to buttons, loading cover, camera limits (40 m–9 km), idle orbit (stops on touch, off for reduced motion),
   lighter detail on phones. `?pin` turns on double-tap-a-roof-to-copy-coordinates (hidden for owners).
   Tested 17 Dec 2026 in headless Chromium: Cesium boots with WebGL, no key -> "Map key missing", wrong key ->

@@ -23,6 +23,10 @@ h1{font:500 22px "Bodoni Moda",Georgia,serif;margin:12px 0 10px}
 #status{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#f3efe8;font:15px/1.5 Jost,sans-serif;text-align:center;padding:24px;background:#0d0d0d;transition:opacity .6s}
 #status.gone{opacity:0;pointer-events:none}
 #status b{display:block;font:500 20px "Bodoni Moda",Georgia,serif;margin-bottom:8px;letter-spacing:.04em}
+#status .tok{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:18px}
+#status .tok input{flex:1 1 220px;max-width:320px;font:14px Jost,sans-serif;color:#f3efe8;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:10px 14px}
+#status .tok button{font:500 14px Jost,sans-serif;background:#c9a24f;color:#111;border:0;border-radius:999px;padding:10px 18px;cursor:pointer}
+#status .tok .hint{flex-basis:100%;font-size:12px;color:#9c9384}
 #status .err{color:#e8b4a8;max-width:440px}
 .sheet{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));width:min(420px,calc(100vw - 28px));box-sizing:border-box;background:rgba(18,18,18,.9);color:#f3efe8;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px 18px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:none;max-height:58vh;overflow:auto}
 .sheet .min{position:absolute;top:10px;right:10px;min-height:30px;padding:4px 12px}
@@ -68,7 +72,11 @@ h1{font:500 22px "Bodoni Moda",Georgia,serif;margin:12px 0 10px}
 // Either can also be passed in the link: ?key=GOOGLE_KEY or ?ion=ION_TOKEN
 const q = new URLSearchParams(location.search);
 const GOOGLE_KEY = q.get('key') || 'PASTE_YOUR_GOOGLE_KEY_HERE';
-const ION_TOKEN  = q.get('ion') || '';
+// A Cesium ion token pasted on this device is remembered in this browser only (never in the code).
+const store = { get(){ try { return localStorage.getItem('tag3d_ion') || ''; } catch (_) { return ''; } },
+                set(v){ try { v ? localStorage.setItem('tag3d_ion', v) : localStorage.removeItem('tag3d_ion'); } catch (_) {} } };
+const ION_TOKEN  = q.get('ion') || store.get();
+if (q.get('ion')) store.set(q.get('ion'));
 const SHOW_PINS  = q.has('pin');          // ?pin : double-tap a roof to copy its coordinates
 const hasGoogle  = GOOGLE_KEY && !GOOGLE_KEY.startsWith('PASTE_');
 
@@ -97,6 +105,18 @@ function showStatus(title, msg, isErr){
   const p = document.createElement('div'); p.textContent = msg; if (isErr) p.className = 'err'; box.appendChild(p);
   statusEl.appendChild(box);
 }
+function askToken(note){
+  const box = statusEl.querySelector('div') || statusEl;
+  const f = document.createElement('form'); f.className = 'tok';
+  const i = document.createElement('input'); i.type = 'password'; i.placeholder = 'Paste your Cesium ion token'; i.autocomplete = 'off';
+  i.setAttribute('aria-label', 'Cesium ion token');
+  const go = document.createElement('button'); go.type = 'submit'; go.textContent = 'Open map';
+  f.appendChild(i); f.appendChild(go);
+  const n = document.createElement('div'); n.className = 'hint'; n.textContent = note || 'Saved in this browser only. Get it at cesium.com → Access Tokens.';
+  f.appendChild(n); box.appendChild(f);
+  f.onsubmit = e => { e.preventDefault(); const v = i.value.trim(); if (!v) return; store.set(v);
+    const u = new URL(location.href); u.searchParams.delete('ion'); location.replace(u.toString()); };
+}
 function hideStatus(){ statusEl.classList.add('gone'); }
 
 const phone = matchMedia('(max-width: 700px), (pointer: coarse)').matches;
@@ -104,7 +124,7 @@ const phone = matchMedia('(max-width: 700px), (pointer: coarse)').matches;
 let viewer, tiles;
 function boot(){
   if (typeof Cesium === 'undefined') { showStatus('Could not load the map', 'The 3D viewer did not load. Check your connection and reload the page.', true); return; }
-  if (!hasGoogle && !ION_TOKEN) { showStatus('Map key missing', 'Add your Google Map Tiles API key to this page (GOOGLE_KEY), or open it with ?key=YOUR_KEY', true); return; }
+  if (!hasGoogle && !ION_TOKEN) { showStatus('Map key missing', 'Add your Google Map Tiles API key to this page (GOOGLE_KEY), or open it with ?key=YOUR_KEY', true); askToken(); return; }
 
   if (ION_TOKEN) Cesium.Ion.defaultAccessToken = ION_TOKEN;
   if (hasGoogle) Cesium.GoogleMaps.defaultApiKey = GOOGLE_KEY;
@@ -140,6 +160,7 @@ function boot(){
       showStatus('Could not load the 3D tiles',
         refused ? 'The map key was refused. Check it is enabled for the Map Tiles API and allowed for this website.'
                 : 'Google 3D tiles did not load (' + m.slice(0, 120) + '). Please reload.', true);
+      if (refused && !hasGoogle && ION_TOKEN) { store.set(''); askToken('That token did not work. Paste it again (copy the whole token).'); }
     }
   })();
 
