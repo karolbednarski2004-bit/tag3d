@@ -28,6 +28,13 @@ highlights it in gold and shows their numbers (current rent, comparables).
   - Harmony 1 = the grid of straight villa rows on the community's EAST side (approx 55.229–55.237, 25.021–25.030),
     west of the big road junction; its curved boulevard faces the lagoon. Plan proportions did not line up cleanly
     with the satellite block by eye, so do the calibration in 3D, not from imagery guesses.
+- Scenery (21 Dec 2026, `js/scenery.js` + `data/scenery.json`, `?noscenery` turns it off): makes TAG look finished.
+  Lagoon water (outline traced from a straight-down capture of the tiles, 6.7 ha ~ the real 7 ha lagoon): draped
+  teal classification + flat animated Water surface at 1.8 m (ellipsoid). Two islands (Lanai) = sand beach ring +
+  lawn. West construction site (Alaya, ~16 ha) = lawn at -3 m over draped green. Lawn is a custom noise shader
+  (Cesium 1.120 has no czm_snoise / Grass material). Levels sit at ~90th percentile of sampled ground heights.
+  Water ripples need redraws: 20 fps desktop / 10 fps phone while visible, off for reduced motion.
+  Sky: clock fixed at 17:15 Dubai, camera pitches -20 to -24 so the villas read as 3D.
 - `tools/villas.test.js` (node, 34 checks) and `tools/page.test.js` (Playwright, 15 checks: owner cards,
   calibration panel, no errors; uses a fake key, so tiles never load).
 - `tools/user.test.js` – real-tile visitor test (rapid button taps, drag, zoom limits, idle orbit, owner card

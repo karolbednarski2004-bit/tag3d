@@ -64,6 +64,7 @@ h1{font:500 22px "Bodoni Moda",Georgia,serif;margin:12px 0 10px}
 <div id="status"><div><b>Tilal Al Ghaf</b>Loading the 3D city…</div></div>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js"></script>
 <script src="js/villas.js"></script>
+<script src="js/scenery.js"></script>
 <script>
 // ---- Keys ----------------------------------------------------------------
 // For pages sent to owners: a Google Map Tiles API key, restricted in Google Cloud
@@ -83,15 +84,16 @@ const hasGoogle  = GOOGLE_KEY && !GOOGLE_KEY.startsWith('PASTE_');
 // Places: [label, lon, lat, view distance m, heading deg, pitch deg]
 // Positions from Google Maps listings (checked 21 Dec 2026); lagoon centre between Alaya Beach and Lanai Island.
 const PLACES = [
-  ['Whole community', 55.2245, 25.0235, 3200, 20,  -35],
-  ['The Lagoon',      55.2235, 25.0240, 1300, 0,   -30],
-  ['Lanai Island',    55.2265, 25.0243, 700,  330, -35],
-  ['Elysian',         55.2245, 25.0221, 800,  10,  -35],
-  ['Alaya',           55.2153, 25.0229, 900,  60,  -35],
-  ['Aura Gardens',    55.2254, 25.0280, 800,  200, -35],
-  ['Serenity',        55.2161, 25.0198, 800,  30,  -35],
-  ['Harmony 1',       55.2306, 25.0229, 850,  60,  -38],
-  ['Harmony 2',       55.2232, 25.0188, 850,  160, -38],
+  // name, lon, lat, range (m), heading (deg), pitch (deg): low angles so the villas read as 3D
+  ['Whole community', 55.2240, 25.0235, 2600, 20,  -24],
+  ['The Lagoon',      55.2230, 25.0235, 950,  20,  -22],
+  ['Lanai Island',    55.2247, 25.0239, 520,  330, -22],
+  ['Elysian',         55.2245, 25.0221, 600,  10,  -22],
+  ['Alaya',           55.2153, 25.0229, 650,  60,  -22],
+  ['Aura Gardens',    55.2254, 25.0280, 600,  200, -22],
+  ['Serenity',        55.2161, 25.0198, 600,  30,  -22],
+  ['Harmony 1',       55.2306, 25.0229, 650,  60,  -24],
+  ['Harmony 2',       55.2232, 25.0188, 650,  160, -24],
 ];
 const COMMUNITY_PLACE = { h1: 'Harmony 1', h2: 'Harmony 2' };   // where an owner page flies before calibration
 const placeFor = c => PLACES.find(p => p[0] === COMMUNITY_PLACE[c]) || PLACES[0];
@@ -137,6 +139,10 @@ function boot(){
   });
   const scene = viewer.scene;
   scene.skyAtmosphere.show = true;
+  // late-afternoon Dubai light (17:15 local): warm sky, sun low in the west for the water glints
+  viewer.clock.shouldAnimate = false;
+  viewer.clock.currentTime = Cesium.JulianDate.fromIso8601('2026-03-21T13:15:00Z');
+  scene.skyAtmosphere.atmosphereLightIntensity = 12;
   scene.postProcessStages.fxaa.enabled = true;
   const ctl = scene.screenSpaceCameraController;
   ctl.minimumZoomDistance = 40;      // metres: stop people diving into roofs
@@ -154,6 +160,10 @@ function boot(){
       tiles.initialTilesLoaded.addEventListener(hideStatus);
       setTimeout(hideStatus, 12000);   // never leave the cover up for ever
       go(startView, 0);
+      // lagoon water + green over the building sites (?noscenery shows Google's tiles alone)
+      if (!q.has('noscenery')) fetch('data/scenery.json').then(r => r.ok ? r.json() : null)
+        .then(d => { if (d) Scenery.add(viewer, d, { phone, still: matchMedia('(prefers-reduced-motion: reduce)').matches }); scene.requestRender(); })
+        .catch(() => {});
     } catch (e) {
       const m = String(e && (e.message || e));
       const refused = /Status Code: 40[013]|forbidden|API key|PERMISSION|not authorized|not valid/i.test(m);
